@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Last modified: V1.3.1
+# Last modified: V1.3.2
 
 import sys
 import argparse
@@ -127,23 +127,32 @@ def GapFiller(draftgenomefile, gapclosercontigfilelist, flanking, minalignmentle
             anchorpair = [(Laln, Raln) for Laln in Leftanchor for Raln in Rightanchor if Laln['refid'] == Raln['refid'] and Laln['strand'] == Raln['strand']]
             if anchorpair == []:
                 continue
-            bestscore = gapcloserdict[gapid]['score'] if gapid in gapcloserdict else 0
             for Laln, Raln in anchorpair:
                 if Laln['strand'] == '-':
                     Laln, Raln = Raln, Laln
                 if Laln['refend'] < Raln['refstart'] and joinonly != True:
-                    score = (Laln['identity'] + Raln['identity']) / 2
-                    if score > bestscore:
-                        fillstart = Laln['refend'] + Laln['qrylen'] - Laln['qryend'] + 1
-                        fillend = Raln['refstart'] - Raln['qrystart']
-                        fillseq = gapfillfasta[Laln['refid']][fillstart-1:fillend]
-                        if len(fillseq) > maxfillinglen or fillseq == '':
-                            continue
-                        gapcloserdict[gapid] = {'sid': f'{gapfillfile}@{Laln["refid"]}', 'range': f'{fillstart}-{fillend}',
-                                                'seq': fillseq if Laln['strand'] == '+' else util.reversedseq(fillseq), 'strand': Laln['strand'], 
-                                                'score': score}
+                    # fill score: length-weighted identity in [0, 1]
+                    totalmatch = Laln['match'] + Raln['match']
+                    if totalmatch > 0:
+                        score = (Laln['identity'] * Laln['match'] + Raln['identity'] * Raln['match']) / totalmatch
+                    else:
+                        score = 0.0
+                    existing = gapcloserdict.get(gapid)
+                    # fill always override join
+                    if existing is not None and existing.get('type', 'fill') == 'fill' and score <= existing.get('score', 0):
+                        continue
+                    fillstart = Laln['refend'] + Laln['qrylen'] - Laln['qryend'] + 1
+                    fillend = Raln['refstart'] - Raln['qrystart']
+                    fillseq = gapfillfasta[Laln['refid']][fillstart-1:fillend]
+                    if len(fillseq) > maxfillinglen or fillseq == '':
+                        continue
+                    gapcloserdict[gapid] = {'sid': f'{gapfillfile}@{Laln["refid"]}', 'range': f'{fillstart}-{fillend}',
+                                            'seq': fillseq if Laln['strand'] == '+' else util.reversedseq(fillseq), 'strand': Laln['strand'], 
+                                            'score': score, 'type': 'fill'}
                 elif Laln['refend'] >= Raln['refstart'] and enablejoin == True:
-                    if bestscore != 0:
+                    existing = gapcloserdict.get(gapid)
+                    # join never overrides fill
+                    if existing is not None and existing.get('type', 'fill') == 'fill':
                         continue
                     componentinfo = gapcomponentdict.get(gapid)
                     if componentinfo == None:
@@ -172,9 +181,12 @@ def GapFiller(draftgenomefile, gapclosercontigfilelist, flanking, minalignmentle
                             overlap_identity = match_count / overlap_len
                             
                             if overlap_len >= min_overlap and overlap_identity >= min_identity:
-                                gapcloserdict[gapid] = {'sid': f'{gapfillfile}@{Laln["refid"]}', 'range': overlap_len,
-                                                        'seq': '', 'strand': Laln['strand'], 
-                                                        'score': (Laln['identity'] + Raln['identity']) / 2}
+                                # join score: matched bases normalized by checked flank length, in [0, 1]
+                                score = match_count / max_check_len
+                                if existing is None or score > existing.get('score', 0):
+                                    gapcloserdict[gapid] = {'sid': f'{gapfillfile}@{Laln["refid"]}', 'range': overlap_len,
+                                                            'seq': '', 'strand': Laln['strand'], 
+                                                            'score': score, 'type': 'join'}
                                 break
     
     logger.info(f'All files processed.')

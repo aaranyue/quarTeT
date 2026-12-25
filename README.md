@@ -8,6 +8,10 @@ The toolkit includes four main modules:
 - [CentroMiner](#CentroMiner): centromere candidate prediction
 
 ## Version Change log
+1.3.2
+- Fix a bug in GapFiller that a later worse candidate could overwrite a better one, thanks to liuyueqw, [Issue #72](https://github.com/aaranyue/quarTeT/issues/72)
+- Improve GapFiller scoring: CloserIdentity is now weighted by length to avoid short local alignment misguiding.
+
 1.3.1
 - Change behavior with gzip file: directly read, no longer decompress. Also fix the bug that cannot recognize soft link to gzip file.
 - Fix a bug that CentroMiner report TRF fail on success (TRF v4.09 return 1 on success, and TRF v4.10 return 0)

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Last modified: V1.3.1
+# Last modified: V1.3.2
 
 import sys
 from logging.config import dictConfig
 
 USAGE = '''quarTeT: Telomere-to-telomere Toolkit
-version 1.3.1
+version 1.3.2
 
 Usage: quartet <module> <parameters>
 
